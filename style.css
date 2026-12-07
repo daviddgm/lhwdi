@@ -1,0 +1,221 @@
+/* ================= DARK MODE (PADRÃO) ================= */
+window,
+.main-window {
+    background-color: #25252b;
+    color: #e6e6ec;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    font-size: 12px;
+}
+
+.title-bar {
+    background: linear-gradient(90deg, #3b1c57, #6d389e);
+    color: #ffffff;
+    font-weight: bold;
+    padding: 7px 12px;
+}
+
+.theme-btn {
+    background: rgba(255, 255, 255, 0.18);
+    border: 1px solid rgba(255, 255, 255, 0.30);
+    color: #ffffff;
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-size: 11px;
+    min-height: 0;
+}
+.theme-btn:hover { background: rgba(255, 255, 255, 0.28); }
+
+.tabs-wrapper {
+    background-color: #1f1f24;
+    border-bottom: 1px solid #40404a;
+}
+
+.tabs-scroll-btn {
+    background: #1f1f24;
+    color: #e6e6ec;
+    border: none;
+    border-right: 1px solid #40404a;
+    border-left: 1px solid #40404a;
+    border-radius: 0;
+    padding: 0 7px;
+    font-size: 10px;
+    min-height: 0;
+    min-width: 0;
+}
+.tabs-scroll-btn:hover { background: #9d65d1; color: #ffffff; }
+
+.tab-btn {
+    background: transparent;
+    color: #e6e6ec;
+    border: 1px solid transparent;
+    border-bottom: none;
+    border-radius: 4px 4px 0 0;
+    padding: 5px 10px;
+    font-size: 12px;
+    min-height: 0;
+    min-width: 0;
+}
+.tab-btn.active {
+    background-color: #25252b;
+    border-color: #40404a;
+    color: #9d65d1;
+    font-weight: bold;
+}
+
+.tab-content {
+    background-color: #25252b;
+    padding: 10px 12px;
+}
+
+/* Fieldset + Legend estilo CPU-Z */
+.fieldset-box {
+    background-color: #2c2c34;
+    border: 1px solid #40404a;
+    border-radius: 4px;
+    margin-top: 7px;
+    padding: 12px 10px 8px 10px;
+}
+
+.fieldset-legend {
+    background-color: #2c2c34;
+    color: #9d65d1;
+    font-weight: bold;
+    font-size: 12px;
+    margin-left: 10px;
+    padding: 0 5px;
+}
+
+.hw-logo-box {
+    background-color: #1b1b20;
+    border: 1px solid #40404a;
+    border-radius: 4px;
+    padding: 4px;
+}
+
+.field-label { color: #9e9eab; font-size: 12px; }
+.field-value {
+    background-color: #1b1b20;
+    border: 1px solid #40404a;
+    border-radius: 2px;
+    padding: 2px 6px;
+    color: #e6e6ec;
+    font-size: 12px;
+}
+
+.clock-val   { color: #4da3ff; font-weight: bold; }
+.accent-bold { color: #9d65d1; font-weight: bold; }
+.bold-text   { font-weight: bold; }
+.muted-text  { color: #9e9eab; }
+.muted-small { color: #9e9eab; font-size: 10px; }
+.mono-small  { font-family: monospace; font-size: 11px; }
+.flags-text  { font-family: monospace; font-size: 11px; }
+
+.core-item {
+    background-color: #1b1b20;
+    border: 1px solid #40404a;
+    border-radius: 2px;
+    padding: 2px 7px;
+    font-family: monospace;
+    font-size: 11px;
+}
+
+.sensor-chip-hdr {
+    color: #9d65d1;
+    font-size: 10px;
+    font-weight: bold;
+    border-bottom: 1px solid #40404a;
+    margin-top: 4px;
+    padding-bottom: 2px;
+}
+.temp-warm { color: #d9822b; font-weight: bold; }
+.temp-crit { color: #d9534f; font-weight: bold; }
+
+.part-item {
+    border-bottom: 1px solid #40404a;
+    padding: 4px 0;
+}
+
+levelbar block.filled { background-color: #9d65d1; }
+.thin-bar { min-height: 8px; }
+.bar-blue   block.filled { background-color: #4da3ff; }
+.bar-purple block.filled { background-color: #9d65d1; }
+.bar-gray   block.filled { background-color: #888888; }
+
+.btn-action {
+    background: #9d65d1;
+    color: #ffffff;
+    border: none;
+    border-radius: 3px;
+    padding: 5px 11px;
+    font-weight: bold;
+    min-height: 0;
+}
+
+.lhwdi-badge {
+    background: linear-gradient(135deg, #3b1c57, #7b42b8);
+    border: 1px solid #40404a;
+    border-radius: 6px;
+    color: #ffffff;
+    font-weight: bold;
+    font-size: 11px;
+    padding-top: 8px;
+}
+.badge-sub { font-size: 8px; opacity: 0.85; }
+
+.credits-box {
+    background-color: #1b1b20;
+    border: 1px solid #40404a;
+    border-radius: 4px;
+    padding: 8px 10px;
+    font-size: 11px;
+    margin-top: 4px;
+}
+
+.footer {
+    background-color: #1e1e23;
+    border-top: 1px solid #40404a;
+    padding: 6px 12px;
+    color: #9e9eab;
+    font-size: 11px;
+}
+
+.btn-save-txt {
+    background: #9d65d1;
+    color: #ffffff;
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    min-height: 0;
+}
+.btn-save-html {
+    background: #2e8b57;
+    color: #ffffff;
+    border-radius: 3px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: bold;
+    min-height: 0;
+}
+
+/* ================= LIGHT MODE ================= */
+window.light,
+window.light .main-window {
+    background-color: #f2f2f4;
+    color: #1f1f23;
+}
+window.light .tab-content { background-color: #f2f2f4; }
+window.light .tabs-wrapper,
+window.light .tabs-scroll-btn { background-color: #e6e6ea; color: #1f1f23; border-color: #b8b8c0; }
+window.light .tab-btn { color: #1f1f23; }
+window.light .tab-btn.active { background-color: #f2f2f4; border-color: #b8b8c0; color: #5b2c86; }
+window.light .fieldset-box,
+window.light .fieldset-legend { background-color: #f9f9fb; border-color: #b8b8c0; }
+window.light .fieldset-legend { color: #5b2c86; }
+window.light .field-label { color: #5a5a66; }
+window.light .field-value,
+window.light .core-item,
+window.light .hw-logo-box,
+window.light .credits-box { background-color: #ffffff; border-color: #b8b8c0; color: #1f1f23; }
+window.light .clock-val { color: #0055aa; }
+window.light .footer { background-color: #e8e8ec; border-color: #b8b8c0; color: #5a5a66; }

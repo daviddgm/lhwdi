@@ -43,7 +43,7 @@ typedef struct {
     GtkWidget *capture_root;
     GtkWidget *stack;
     GtkWidget *tabs_scroll;
-    GtkWidget *tab_btns[10];
+    GtkWidget *tab_btns[11];
     GtkWidget *btn_theme;
     GtkWidget *lbl_os_footer;
 
@@ -58,6 +58,10 @@ typedef struct {
     GtkWidget *lbl_mem_avail;
     GtkWidget *lbl_mem_swap;
     GtkWidget *bar_mem;
+    GtkWidget *lbl_imc_mclk;
+    GtkWidget *lbl_imc_uclk;
+    GtkWidget *lbl_imc_fclk;
+    GtkWidget *lbl_imc_ratio;
 
     /* SPD Tab */
     GtkWidget *spd_locked_box;
@@ -80,6 +84,7 @@ typedef struct {
     GtkWidget *drv_dropdown;
     GtkWidget *lbl_drv_model, *lbl_drv_type, *lbl_drv_size, *lbl_drv_iface;
     GtkWidget *lbl_drv_fw, *lbl_drv_temp, *lbl_drv_serial, *lbl_drv_node;
+    GtkWidget *lbl_drv_health, *lbl_drv_tbw, *lbl_drv_hours;
     GtkWidget *drv_parts_box;
 
     /* Sensors Tab */
@@ -214,6 +219,10 @@ static void render_selected_drive(AppState *st) {
     char node_str[96];
     snprintf(node_str, sizeof(node_str), "%s (%s)", d->device, d->state);
     gtk_label_set_text(GTK_LABEL(st->lbl_drv_node), node_str);
+
+    gtk_label_set_text(GTK_LABEL(st->lbl_drv_health), d->smart_health);
+    gtk_label_set_text(GTK_LABEL(st->lbl_drv_tbw), d->smart_tbw);
+    gtk_label_set_text(GTK_LABEL(st->lbl_drv_hours), d->smart_hours);
 
     clear_box(st->drv_parts_box);
     if (d->part_count == 0) {
@@ -372,6 +381,11 @@ static void update_dynamic_ui(AppState *st) {
     gtk_label_set_text(GTK_LABEL(st->lbl_mem_swap), buf);
     gtk_level_bar_set_value(GTK_LEVEL_BAR(st->bar_mem), st->dyn.mem_pct);
 
+    gtk_label_set_text(GTK_LABEL(st->lbl_imc_mclk), st->dyn.imc_mclk);
+    gtk_label_set_text(GTK_LABEL(st->lbl_imc_uclk), st->dyn.imc_uclk);
+    gtk_label_set_text(GTK_LABEL(st->lbl_imc_fclk), st->dyn.imc_fclk);
+    gtk_label_set_text(GTK_LABEL(st->lbl_imc_ratio), st->dyn.imc_ratio);
+
     /* Power & Sensors */
     if (st->dyn.cpu_power_w >= 0.0) {
         snprintf(buf, sizeof(buf), "%.1f W", st->dyn.cpu_power_w);
@@ -414,12 +428,12 @@ static gboolean on_timer_1s(gpointer ud) {
 /* ---------------- CALLBACKS DE INTERAÇÃO ---------------- */
 
 static void switch_tab(AppState *st, int idx) {
-    const char *names[10] = {
-        "tab-cpu", "tab-caches", "tab-board", "tab-mem", "tab-spd",
-        "tab-gpu", "tab-drives", "tab-sensors", "tab-bench", "tab-about"
+    const char *names[11] = {
+        "tab-cpu", "tab-caches", "tab-board", "tab-bus", "tab-mem",
+        "tab-spd", "tab-gpu", "tab-drives", "tab-sensors", "tab-bench", "tab-about"
     };
     gtk_stack_set_visible_child_name(GTK_STACK(st->stack), names[idx]);
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 11; i++) {
         if (i == idx) gtk_widget_add_css_class(st->tab_btns[i], "active");
         else gtk_widget_remove_css_class(st->tab_btns[i], "active");
     }
@@ -668,11 +682,11 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_widget_set_hexpand(st->tabs_scroll, TRUE);
 
     GtkWidget *tabs_bar = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
-    const char *tab_titles[10] = {
-        "CPU", "Caches", "Mainboard", "Memory", "SPD",
-        "Graphics", "Drives", "Sensors", "Bench", "About"
+    const char *tab_titles[11] = {
+        "CPU", "Caches", "Mainboard", "Bus", "Memory",
+        "SPD", "Graphics", "Drives", "Sensors", "Bench", "About"
     };
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 11; i++) {
         st->tab_btns[i] = gtk_button_new_with_label(tab_titles[i]);
         gtk_widget_add_css_class(st->tab_btns[i], "tab-btn");
         if (i == 0) gtk_widget_add_css_class(st->tab_btns[i], "active");
@@ -707,12 +721,12 @@ static void activate(GtkApplication *app, gpointer ud) {
     GtkWidget *hdr_fields = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_widget_set_hexpand(hdr_fields, TRUE);
 
-    gtk_box_append(GTK_BOX(hdr_fields), make_field_row("Name", st->cpu.name, 82, NULL, NULL));
+    gtk_box_append(GTK_BOX(hdr_fields), make_field_row("Name", st->cpu.name, 84, NULL, NULL));
     gtk_box_append(GTK_BOX(hdr_fields), make_grid_2(
-        make_field_row("Code Name", st->cpu.codename, 82, NULL, NULL),
-        make_field_row("Technology", st->cpu.lithography, 82, "clock-val", NULL)
+        make_field_row("Code Name", st->cpu.codename, 84, NULL, NULL),
+        make_field_row("Technology", st->cpu.lithography, 84, "clock-val", NULL)
     ));
-    gtk_box_append(GTK_BOX(hdr_fields), make_field_row("Package", st->cpu.package, 82, NULL, NULL));
+    gtk_box_append(GTK_BOX(hdr_fields), make_field_row("Package", st->cpu.package, 84, NULL, NULL));
     gtk_box_append(GTK_BOX(hdr_flex), hdr_fields);
 
     /* Logo CPU 74x74 */
@@ -731,19 +745,19 @@ static void activate(GtkApplication *app, gpointer ud) {
     char fm[96];
     snprintf(fm, sizeof(fm), "%s / %s", st->cpu.family, st->cpu.model);
     gtk_box_append(GTK_BOX(fs_proc), make_grid_2(
-        make_field_row("Vendor", st->cpu.vendor, 96, NULL, NULL),
-        make_field_row("Architecture", st->cpu.architecture, 96, NULL, NULL)
+        make_field_row("Vendor", st->cpu.vendor, 84, NULL, NULL),
+        make_field_row("Architecture", st->cpu.architecture, 84, NULL, NULL)
     ));
     gtk_box_append(GTK_BOX(fs_proc), make_grid_2(
-        make_field_row("Family / Model", fm, 96, NULL, NULL),
-        make_field_row("Stepping", st->cpu.stepping, 96, NULL, NULL)
+        make_field_row("Family / Model", fm, 84, NULL, NULL),
+        make_field_row("Stepping", st->cpu.stepping, 84, NULL, NULL)
     ));
 
     /* Flags box com scroll vertical */
     GtkWidget *flags_row = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 6);
     GtkWidget *fl_lbl = gtk_label_new("Instructions");
     gtk_widget_add_css_class(fl_lbl, "field-label");
-    gtk_widget_set_size_request(fl_lbl, 96, -1);
+    gtk_widget_set_size_request(fl_lbl, 84, -1);
     gtk_label_set_xalign(GTK_LABEL(fl_lbl), 0.0f);
 
     GtkWidget *fl_sw = gtk_scrolled_window_new();
@@ -834,7 +848,38 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(fs_bios), make_field_row("Date", st->mb.bios_date, 100, NULL, NULL));
     gtk_stack_add_named(GTK_STACK(st->stack), t_mb, "tab-board");
 
-    /* ==================== TAB 4: MEMORY ==================== */
+    /* ==================== TAB 4: BUS (PCIe & USB) ==================== */
+    GtkWidget *t_bus = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
+    gtk_widget_add_css_class(t_bus, "tab-content");
+    GtkWidget *fs_pci, *fs_usb;
+
+    gtk_box_append(GTK_BOX(t_bus), make_fieldset("PCI Express Links (Negotiated @ Max)", &fs_pci));
+    GtkWidget *pci_sw = gtk_scrolled_window_new();
+    gtk_widget_set_size_request(pci_sw, -1, 175);
+    GtkWidget *pci_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+    for (int i = 0; i < st->mb.pci_count; i++) {
+        char lbl[240];
+        snprintf(lbl, sizeof(lbl), "[%s] %s", st->mb.pci_devs[i].slot, st->mb.pci_devs[i].name);
+        gtk_box_append(GTK_BOX(pci_box), make_field_row(lbl, st->mb.pci_devs[i].link, 230, "clock-val", NULL));
+    }
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(pci_sw), pci_box);
+    gtk_box_append(GTK_BOX(fs_pci), pci_sw);
+
+    gtk_box_append(GTK_BOX(t_bus), make_fieldset("USB Devices", &fs_usb));
+    GtkWidget *usb_sw = gtk_scrolled_window_new();
+    gtk_widget_set_size_request(usb_sw, -1, 130);
+    GtkWidget *usb_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 3);
+    for (int i = 0; i < st->mb.usb_count; i++) {
+        char lbl[240];
+        snprintf(lbl, sizeof(lbl), "%s • %s", st->mb.usb_devs[i].bus_dev, st->mb.usb_devs[i].name);
+        gtk_box_append(GTK_BOX(usb_box), make_field_row(lbl, st->mb.usb_devs[i].speed, 260, NULL, NULL));
+    }
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(usb_sw), usb_box);
+    gtk_box_append(GTK_BOX(fs_usb), usb_sw);
+
+    gtk_stack_add_named(GTK_STACK(st->stack), t_bus, "tab-bus");
+
+    /* ==================== TAB 5: MEMORY ==================== */
     GtkWidget *t_mem = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_mem, "tab-content");
     GtkWidget *fs_mem;
@@ -845,9 +890,20 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(fs_mem), make_field_row("Swap Total", "-", 100, NULL, &st->lbl_mem_swap));
     st->bar_mem = gtk_level_bar_new();
     gtk_box_append(GTK_BOX(fs_mem), st->bar_mem);
+
+    GtkWidget *fs_imc;
+    gtk_box_append(GTK_BOX(t_mem), make_fieldset("Memory Controller (IMC)", &fs_imc));
+    gtk_box_append(GTK_BOX(fs_imc), make_grid_2(
+        make_field_row("DRAM (MCLK)", "-", 88, "clock-val", &st->lbl_imc_mclk),
+        make_field_row("Uncore (UCLK)", "-", 88, NULL, &st->lbl_imc_uclk)
+    ));
+    gtk_box_append(GTK_BOX(fs_imc), make_grid_2(
+        make_field_row("Fabric (FCLK)", "-", 88, "clock-val", &st->lbl_imc_fclk),
+        make_field_row("Ratio Mode", "-", 88, NULL, &st->lbl_imc_ratio)
+    ));
     gtk_stack_add_named(GTK_STACK(st->stack), t_mem, "tab-mem");
 
-    /* ==================== TAB 5: SPD ==================== */
+    /* ==================== TAB 6: SPD ==================== */
     GtkWidget *t_spd = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_spd, "tab-content");
     GtkWidget *fs_spd;
@@ -881,15 +937,15 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(st->spd_content_box), srow);
 
     gtk_box_append(GTK_BOX(st->spd_content_box), make_grid_2(
-        make_field_row("Module Size", "-", 84, NULL, &st->lbl_spd_size),
+        make_field_row("Module Size", "-", 96, NULL, &st->lbl_spd_size),
         make_field_row("Max Bandwidth", "-", 88, NULL, &st->lbl_spd_speed)
     ));
     gtk_box_append(GTK_BOX(st->spd_content_box), make_grid_2(
-        make_field_row("Ranks", "-", 84, NULL, &st->lbl_spd_rank),
+        make_field_row("Ranks", "-", 96, NULL, &st->lbl_spd_rank),
         make_field_row("Active Clock", "-", 88, NULL, &st->lbl_spd_cfg)
     ));
     gtk_box_append(GTK_BOX(st->spd_content_box), make_grid_2(
-        make_field_row("Voltage", "-", 84, NULL, &st->lbl_spd_volt),
+        make_field_row("Voltage", "-", 96, NULL, &st->lbl_spd_volt),
         make_field_row("Data Width", "-", 88, NULL, &st->lbl_spd_width)
     ));
     gtk_box_append(GTK_BOX(st->spd_content_box), make_field_row("Manufacturer", "-", 96, NULL, &st->lbl_spd_man));
@@ -903,7 +959,7 @@ static void activate(GtkApplication *app, gpointer ud) {
     setup_spd_slots(st);
     gtk_stack_add_named(GTK_STACK(st->stack), t_spd, "tab-spd");
 
-    /* ==================== TAB 6: GRAPHICS ==================== */
+    /* ==================== TAB 7: GRAPHICS ==================== */
     GtkWidget *t_gpu = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_gpu, "tab-content");
     GtkWidget *fs_gdev;
@@ -977,7 +1033,7 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(fs_vram), st->bar_gpu_vram);
     gtk_stack_add_named(GTK_STACK(st->stack), t_gpu, "tab-gpu");
 
-    /* ==================== TAB 7: DRIVES ==================== */
+    /* ==================== TAB 8: DRIVES ==================== */
     GtkWidget *t_drv = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_drv, "tab-content");
     GtkWidget *fs_drv;
@@ -1007,29 +1063,34 @@ static void activate(GtkApplication *app, gpointer ud) {
 
     gtk_box_append(GTK_BOX(fs_drv), make_field_row("Model", "-", 96, "bold-text", &st->lbl_drv_model));
     gtk_box_append(GTK_BOX(fs_drv), make_grid_2(
-        make_field_row("Type", "-", 84, NULL, &st->lbl_drv_type),
-        make_field_row("Capacity", "-", 84, NULL, &st->lbl_drv_size)
+        make_field_row("Type", "-", 96, NULL, &st->lbl_drv_type),
+        make_field_row("Capacity", "-", 88, NULL, &st->lbl_drv_size)
     ));
     gtk_box_append(GTK_BOX(fs_drv), make_field_row("Interface", "-", 96, NULL, &st->lbl_drv_iface));
     gtk_box_append(GTK_BOX(fs_drv), make_grid_2(
-        make_field_row("Firmware", "-", 84, NULL, &st->lbl_drv_fw),
-        make_field_row("Temperature", "-", 84, "clock-val", &st->lbl_drv_temp)
+        make_field_row("Firmware", "-", 96, NULL, &st->lbl_drv_fw),
+        make_field_row("Temperature", "-", 88, "clock-val", &st->lbl_drv_temp)
     ));
     gtk_box_append(GTK_BOX(fs_drv), make_grid_2(
-        make_field_row("Serial Number", "-", 84, NULL, &st->lbl_drv_serial),
-        make_field_row("Device Node", "-", 84, NULL, &st->lbl_drv_node)
+        make_field_row("Serial Number", "-", 96, NULL, &st->lbl_drv_serial),
+        make_field_row("Device Node", "-", 88, NULL, &st->lbl_drv_node)
     ));
+    gtk_box_append(GTK_BOX(fs_drv), make_grid_2(
+        make_field_row("S.M.A.R.T. Health", "-", 96, "clock-val", &st->lbl_drv_health),
+        make_field_row("Power-On Time", "-", 88, NULL, &st->lbl_drv_hours)
+    ));
+    gtk_box_append(GTK_BOX(fs_drv), make_field_row("Total Host Writes", "-", 96, NULL, &st->lbl_drv_tbw));
 
     GtkWidget *fs_parts;
     gtk_box_append(GTK_BOX(t_drv), make_fieldset("Partitions & Mount Points", &fs_parts));
     GtkWidget *psw = gtk_scrolled_window_new();
-    gtk_widget_set_size_request(psw, -1, 145);
+    gtk_widget_set_size_request(psw, -1, 115);
     st->drv_parts_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 4);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(psw), st->drv_parts_box);
     gtk_box_append(GTK_BOX(fs_parts), psw);
     gtk_stack_add_named(GTK_STACK(st->stack), t_drv, "tab-drives");
 
-    /* ==================== TAB 8: SENSORS ==================== */
+    /* ==================== TAB 9: SENSORS ==================== */
     GtkWidget *t_sens = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_sens, "tab-content");
     GtkWidget *fs_pwr, *fs_hwmon;
@@ -1047,7 +1108,7 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(fs_hwmon), ssw);
     gtk_stack_add_named(GTK_STACK(st->stack), t_sens, "tab-sensors");
 
-    /* ==================== TAB 9: BENCH ==================== */
+    /* ==================== TAB 10: BENCH ==================== */
     GtkWidget *t_bench = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_bench, "tab-content");
     GtkWidget *fs_b1, *fs_b2;
@@ -1115,7 +1176,7 @@ static void activate(GtkApplication *app, gpointer ud) {
     update_bench_bars(st);
     gtk_stack_add_named(GTK_STACK(st->stack), t_bench, "tab-bench");
 
-    /* ==================== TAB 10: ABOUT ==================== */
+    /* ==================== TAB 11: ABOUT ==================== */
     GtkWidget *t_about = gtk_box_new(GTK_ORIENTATION_VERTICAL, 6);
     gtk_widget_add_css_class(t_about, "tab-content");
     GtkWidget *fs_ab1, *fs_ab2, *fs_ab3;
@@ -1159,7 +1220,7 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(t_about), make_fieldset("Operating System & Runtime Environment", &fs_ab2));
     gtk_box_append(GTK_BOX(fs_ab2), make_field_row("Distribution", st->mb.os_desc, 96, NULL, NULL));
     gtk_box_append(GTK_BOX(fs_ab2), make_grid_2(
-        make_field_row("Kernel", st->mb.kernel, 84, NULL, NULL),
+        make_field_row("Kernel", st->mb.kernel, 96, NULL, NULL),
         make_field_row("Uptime", st->mb.uptime, 84, NULL, NULL)
     ));
     gtk_box_append(GTK_BOX(fs_ab2), make_field_row("Host / Desktop", st->mb.desktop, 96, NULL, NULL));

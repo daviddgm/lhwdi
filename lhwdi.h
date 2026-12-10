@@ -12,6 +12,8 @@
 #define MAX_DRIVES   16
 #define MAX_PARTS    16
 #define MAX_SENSORS  64
+#define MAX_PCI_DEVS 48
+#define MAX_USB_DEVS 32
 
 typedef struct {
     char level[32];
@@ -41,6 +43,18 @@ typedef struct {
 } CpuStatic;
 
 typedef struct {
+    char slot[32];
+    char name[192];
+    char link[64];
+} PciDeviceInfo;
+
+typedef struct {
+    char bus_dev[32];
+    char name[192];
+    char speed[32];
+} UsbDeviceInfo;
+
+typedef struct {
     char manufacturer[128];
     char model[128];
     char version[64];
@@ -53,6 +67,10 @@ typedef struct {
     char uptime[64];
     char desktop[128];
     char gcc_ver[128];
+    PciDeviceInfo pci_devs[MAX_PCI_DEVS];
+    int pci_count;
+    UsbDeviceInfo usb_devs[MAX_USB_DEVS];
+    int usb_count;
 } BoardStatic;
 
 typedef struct {
@@ -116,6 +134,9 @@ typedef struct {
     char firmware[64];
     char temp[32];
     char state[32];
+    char smart_health[64];
+    char smart_tbw[64];
+    char smart_hours[64];
     PartitionInfo parts[MAX_PARTS];
     int part_count;
 } DriveInfo;
@@ -136,6 +157,10 @@ typedef struct {
     double mem_avail_gb;
     double swap_total_gb;
     double mem_pct;
+    char imc_mclk[32];
+    char imc_uclk[32];
+    char imc_fclk[32];
+    char imc_ratio[32];
     double cpu_power_w;
     GpuInfo gpus[MAX_GPUS];
     int gpu_count;

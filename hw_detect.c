@@ -210,6 +210,87 @@ static void infer_gpu_specs(const char *pci_id, const char *name, GpuInfo *g) {
     strcpy(g->lithography, "N/A");
 }
 
+static void scan_pcie_and_usb(BoardStatic *mb) {
+    mb->pci_count = 0;
+    DIR *dp = opendir("/sys/bus/pci/devices");
+    if (dp) {
+        struct dirent *ent;
+        while ((ent = readdir(dp)) && mb->pci_count < MAX_PCI_DEVS) {
+            if (ent->d_name[0] == '.') continue;
+            char base[256], p_cwid[300], p_mwid[300], p_cspd[300];
+            snprintf(base, sizeof(base), "/sys/bus/pci/devices/%s", ent->d_name);
+            snprintf(p_cwid, sizeof(p_cwid), "%s/current_link_width", base);
+            snprintf(p_mwid, sizeof(p_mwid), "%s/max_link_width", base);
+            snprintf(p_cspd, sizeof(p_cspd), "%s/current_link_speed", base);
+
+            char cwid[24] = {0}, mwid[24] = {0}, cspd[48] = {0};
+            if (!read_file_str(p_cwid, cwid, sizeof(cwid))) continue;
+            read_file_str(p_mwid, mwid, sizeof(mwid));
+            read_file_str(p_cspd, cspd, sizeof(cspd));
+
+            PciDeviceInfo *pi = &mb->pci_devs[mb->pci_count++];
+            snprintf(pi->slot, sizeof(pi->slot), "%s", ent->d_name);
+            snprintf(pi->link, sizeof(pi->link), "x%s @ x%s (%s)", mwid[0] ? mwid : cwid, cwid, cspd[0] ? cspd : "PCIe");
+            snprintf(pi->name, sizeof(pi->name), "PCI Device %s", ent->d_name);
+
+            char cmd[128], out[256];
+            snprintf(cmd, sizeof(cmd), "lspci -s %s 2>/dev/null", ent->d_name);
+            FILE *lp = popen(cmd, "r");
+            if (lp) {
+                if (fgets(out, sizeof(out), lp)) {
+                    char *c = strstr(out, ": ");
+                    if (c) {
+                        c += 2;
+                        c[strcspn(c, "\r\n")] = '\0';
+                        snprintf(pi->name, sizeof(pi->name), "%s", c);
+                    }
+                }
+                pclose(lp);
+            }
+        }
+        closedir(dp);
+    }
+
+    mb->usb_count = 0;
+    DIR *du = opendir("/sys/bus/usb/devices");
+    if (du) {
+        struct dirent *ent;
+        while ((ent = readdir(du)) && mb->usb_count < MAX_USB_DEVS) {
+            if (ent->d_name[0] == '.' || strchr(ent->d_name, ':')) continue;
+            char base[256], p_prod[300], p_mfr[300], p_spd[300], p_bus[300], p_dev[300];
+            snprintf(base, sizeof(base), "/sys/bus/usb/devices/%s", ent->d_name);
+            snprintf(p_prod, sizeof(p_prod), "%s/product", base);
+            snprintf(p_mfr,  sizeof(p_mfr),  "%s/manufacturer", base);
+            snprintf(p_spd,  sizeof(p_spd),  "%s/speed", base);
+            snprintf(p_bus,  sizeof(p_bus),  "%s/busnum", base);
+            snprintf(p_dev,  sizeof(p_dev),  "%s/devnum", base);
+
+            char prod[128] = {0}, mfr[96] = {0}, spd[24] = {0};
+            if (!read_file_str(p_prod, prod, sizeof(prod))) continue;
+            read_file_str(p_mfr, mfr, sizeof(mfr));
+            read_file_str(p_spd, spd, sizeof(spd));
+            long long busn = read_file_ll(p_bus, 0);
+            long long devn = read_file_ll(p_dev, 0);
+
+            UsbDeviceInfo *ui = &mb->usb_devs[mb->usb_count++];
+            snprintf(ui->bus_dev, sizeof(ui->bus_dev), "Bus %02lld Dev %02lld", busn, devn);
+            if (mfr[0] && strncasecmp(prod, mfr, strlen(mfr)) != 0)
+                snprintf(ui->name, sizeof(ui->name), "%s %s", mfr, prod);
+            else
+                snprintf(ui->name, sizeof(ui->name), "%s", prod);
+
+            if (spd[0]) {
+                double mbps = atof(spd);
+                if (mbps >= 1000.0) snprintf(ui->speed, sizeof(ui->speed), "%.0f Gbps", mbps / 1000.0);
+                else snprintf(ui->speed, sizeof(ui->speed), "%.0f Mbps", mbps);
+            } else {
+                strcpy(ui->speed, "USB");
+            }
+        }
+        closedir(du);
+    }
+}
+
 void collect_static_info(CpuStatic *cpu, BoardStatic *mb) {
     memset(cpu, 0, sizeof(*cpu));
     memset(mb, 0, sizeof(*mb));
@@ -351,6 +432,8 @@ void collect_static_info(CpuStatic *cpu, BoardStatic *mb) {
             mb->gcc_ver[strcspn(mb->gcc_ver, "\r\n")] = '\0';
         pclose(gp);
     }
+
+    scan_pcie_and_usb(mb);
 }
 
 static double sample_rapl_watts(void) {
@@ -370,6 +453,59 @@ static double sample_rapl_watts(void) {
     prev_uj = cur_uj;
     prev_us = now_us;
     return watts;
+}
+
+static void detect_imc_clocks(DynamicTelemetry *dyn) {
+    strcpy(dyn->imc_mclk, "N/A");
+    strcpy(dyn->imc_uclk, "N/A");
+    strcpy(dyn->imc_fclk, "N/A");
+    strcpy(dyn->imc_ratio, "N/A");
+
+    /* 1. Tenta sysfs amd_pmc / smu / devfreq (ARM LPDDR) */
+    long long df_hz = read_file_ll("/sys/class/devfreq/dmc/cur_freq", -1);
+    if (df_hz > 0) {
+        double mhz = df_hz / 1e6;
+        snprintf(dyn->imc_mclk, sizeof(dyn->imc_mclk), "%.0f MHz (DDR-%.0f)", mhz, mhz * 2.0);
+        snprintf(dyn->imc_uclk, sizeof(dyn->imc_uclk), "%.0f MHz", mhz);
+        snprintf(dyn->imc_fclk, sizeof(dyn->imc_fclk), "%.0f MHz", mhz);
+        strcpy(dyn->imc_ratio, "1:1 (SoC DMC)");
+        return;
+    }
+
+    /* 2. Tenta dmidecode -t 17 cacheado (sem prompt) para velocidade configurada */
+    static int cached_mt = -2;
+    if (cached_mt == -2) {
+        cached_mt = 0;
+        const char *cmd = (geteuid() == 0)
+            ? "/usr/sbin/dmidecode -t 17 2>/dev/null"
+            : "sudo -n /usr/sbin/dmidecode -t 17 2>/dev/null";
+        FILE *p = popen(cmd, "r");
+        if (p) {
+            char line[256];
+            while (fgets(line, sizeof(line), p)) {
+                int mt = 0;
+                if (sscanf(line, " Configured Memory Speed: %d MT/s", &mt) == 1 && mt > 0) {
+                    cached_mt = mt;
+                    break;
+                }
+            }
+            pclose(p);
+        }
+    }
+
+    if (cached_mt > 0) {
+        double mclk = cached_mt / 2.0;
+        snprintf(dyn->imc_mclk, sizeof(dyn->imc_mclk), "%.1f MHz (DDR-%d)", mclk, cached_mt);
+        if (cached_mt <= 3800) {
+            snprintf(dyn->imc_uclk, sizeof(dyn->imc_uclk), "%.1f MHz", mclk);
+            snprintf(dyn->imc_fclk, sizeof(dyn->imc_fclk), "%.1f MHz", mclk);
+            strcpy(dyn->imc_ratio, "1:1:1 (Coupled)");
+        } else {
+            snprintf(dyn->imc_uclk, sizeof(dyn->imc_uclk), "%.1f MHz", mclk / 2.0);
+            snprintf(dyn->imc_fclk, sizeof(dyn->imc_fclk), "1800 - 2000 MHz");
+            strcpy(dyn->imc_ratio, "2:1 (Decoupled)");
+        }
+    }
 }
 
 static void scan_gpus(DynamicTelemetry *dyn) {
@@ -526,6 +662,63 @@ static void scan_gpus(DynamicTelemetry *dyn) {
     }
 }
 
+static void populate_drive_smart(const char *dev_name, DriveInfo *drv) {
+    strcpy(drv->smart_health, "N/A");
+    strcpy(drv->smart_tbw, "N/A");
+    strcpy(drv->smart_hours, "N/A");
+
+    /* 1. Tenta sysfs nativo do kernel Linux para NVMe (sem precisar de root em kernels 6.x+) */
+    char p_wear[256], p_duw[256], p_poh[256];
+    snprintf(p_wear, sizeof(p_wear), "/sys/block/%s/device/percentage_used", dev_name);
+    snprintf(p_duw,  sizeof(p_duw),  "/sys/block/%s/device/data_units_written", dev_name);
+    snprintf(p_poh,  sizeof(p_poh),  "/sys/block/%s/device/power_on_hours", dev_name);
+
+    long long wear = read_file_ll(p_wear, -1);
+    long long duw  = read_file_ll(p_duw, -1);
+    long long poh  = read_file_ll(p_poh, -1);
+
+    if (wear >= 0) snprintf(drv->smart_health, sizeof(drv->smart_health), "%lld%% Remaining (%lld%% Used)", 100 - wear, wear);
+    if (duw >= 0) {
+        double tbw = (duw * 512000.0) / 1e12;
+        snprintf(drv->smart_tbw, sizeof(drv->smart_tbw), "%.2f TB Written", tbw);
+    }
+    if (poh >= 0) snprintf(drv->smart_hours, sizeof(drv->smart_hours), "%lld h", poh);
+
+    if (wear >= 0 || duw >= 0 || poh >= 0) return;
+
+    /* 2. Fallback via smartctl -A (quando disponível sem prompt) */
+    char cmd[192], line[256];
+    snprintf(cmd, sizeof(cmd), "%ssmartctl -A /dev/%s 2>/dev/null",
+             geteuid() == 0 ? "" : "sudo -n ", dev_name);
+    FILE *sp = popen(cmd, "r");
+    if (!sp) return;
+    while (fgets(line, sizeof(line), sp)) {
+        int pct = 0;
+        long long val = 0;
+        if (sscanf(line, "Percentage Used: %d%%", &pct) == 1) {
+            snprintf(drv->smart_health, sizeof(drv->smart_health), "%d%% Remaining (%d%% Used)", 100 - pct, pct);
+        } else if (strstr(line, "Data Units Written:")) {
+            char *br = strchr(line, '[');
+            if (br) {
+                char *ebr = strchr(br, ']');
+                if (ebr) *ebr = '\0';
+                snprintf(drv->smart_tbw, sizeof(drv->smart_tbw), "%s Written", br + 1);
+            }
+        } else if (sscanf(line, "Power On Hours: %lld", &val) == 1) {
+            snprintf(drv->smart_hours, sizeof(drv->smart_hours), "%lld h", val);
+        } else if (strstr(line, "Power_On_Hours")) {
+            char *last = strrchr(line, ' ');
+            if (last && atoll(last + 1) > 0)
+                snprintf(drv->smart_hours, sizeof(drv->smart_hours), "%lld h", atoll(last + 1));
+        } else if (strstr(line, "Media_Wearout_Indicator") || strstr(line, "Wear_Leveling_Count")) {
+            int id, flag, cur_v;
+            if (sscanf(line, "%d %*s 0x%x %d", &id, &flag, &cur_v) == 3)
+                snprintf(drv->smart_health, sizeof(drv->smart_health), "%d%% Health", cur_v);
+        }
+    }
+    pclose(sp);
+}
+
 static void scan_drives(DynamicTelemetry *dyn) {
     dyn->drive_count = 0;
     DIR *d = opendir("/sys/block");
@@ -591,6 +784,8 @@ static void scan_drives(DynamicTelemetry *dyn) {
             strcpy(drv->type, rot == 1 ? "HDD (Mechanical)" : "SATA / USB SSD");
             strcpy(drv->interface_str, "SATA / AHCI");
         }
+
+        populate_drive_smart(name, drv);
 
         FILE *mf = fopen("/proc/mounts", "r");
         if (mf) {
@@ -700,6 +895,7 @@ void collect_dynamic_telemetry(const CpuStatic *cpu, DynamicTelemetry *dyn) {
     dyn->swap_total_gb = st / (1024.0 * 1024.0);
     dyn->mem_pct       = dyn->mem_total_gb > 0 ? (dyn->mem_used_gb / dyn->mem_total_gb) : 0.0;
 
+    detect_imc_clocks(dyn);
     scan_gpus(dyn);
     scan_drives(dyn);
     scan_sensors(dyn);
@@ -770,7 +966,6 @@ static void resolve_dmidecode_manufacturer(char *man, size_t sz) {
 static void decode_ddr4_eeprom_bytes(const uint8_t *spd, SpdSlot *s) {
     if (spd[2] != 0x0C) return; /* 0x0C = DDR4 SDRAM */
 
-    /* Fabricante do módulo (bytes 320..321) e do chip DRAM (bytes 350..351) */
     const char *mod_mfr  = lookup_jep106_vendor(spd[320], spd[321]);
     const char *dram_mfr = lookup_jep106_vendor(spd[350], spd[351]);
     if (mod_mfr && dram_mfr && strcmp(mod_mfr, dram_mfr) != 0) {
@@ -788,7 +983,6 @@ static void decode_ddr4_eeprom_bytes(const uint8_t *spd, SpdSlot *s) {
     uint16_t tras_mtb = (((uint16_t)(spd[27] & 0x0F)) << 8) | spd[28];
     double tras_min = (tras_mtb * 125.0) / 1000.0;
 
-    /* Perfis XMP 2.0 (bytes 0x180..0x1BF, assinatura 0x0C 0x4A) */
     if (spd[0x180] == 0x0C && spd[0x181] == 0x4A) {
         const int prof_offsets[2] = { 0x189, 0x1B8 };
         for (int p = 0; p < 2 && s->timing_count < MAX_TIMINGS; p++) {
@@ -817,7 +1011,6 @@ static void decode_ddr4_eeprom_bytes(const uint8_t *spd, SpdSlot *s) {
         }
     }
 
-    /* Máscara de 32 bits das CAS Latencies suportadas (bytes 20..23) */
     uint32_t cl_mask = (uint32_t)spd[20] |
                        ((uint32_t)spd[21] << 8) |
                        ((uint32_t)spd[22] << 16) |

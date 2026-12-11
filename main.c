@@ -1270,7 +1270,30 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_window_present(GTK_WINDOW(st->window));
 }
 
+static int run_cli_export(const char *fmt) {
+    CpuStatic cpu;
+    BoardStatic mb;
+    DynamicTelemetry dyn;
+    SpdSlot slots[MAX_SLOTS];
+    char out_path[1024];
+
+    collect_static_info(&cpu, &mb);
+    collect_dynamic_telemetry(&cpu, &dyn);
+    int slot_count = collect_spd_slots(slots, MAX_SLOTS, 0);
+    if (slot_count < 0) slot_count = 0;
+
+    if (export_report_file(fmt, &cpu, &mb, &dyn, slots, slot_count, out_path, sizeof(out_path))) {
+        printf("Report (%s) saved to: %s\n", fmt, out_path);
+        return 0;
+    }
+
+    fprintf(stderr, "Failed to export %s report.\n", fmt);
+    return 1;
+}
+
 int main(int argc, char **argv) {
+    const char *export_fmt = NULL;
+
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--floating") == 0 || strcmp(argv[i], "-w") == 0) {
             g_win_mode = WIN_MODE_FLOATING;
@@ -1278,19 +1301,50 @@ int main(int argc, char **argv) {
             g_win_mode = WIN_MODE_TILED;
         } else if (strcmp(argv[i], "--fullscreen") == 0 || strcmp(argv[i], "-f") == 0) {
             g_win_mode = WIN_MODE_FULLSCREEN;
+        } else if (strcmp(argv[i], "--export-txt") == 0) {
+            export_fmt = "txt";
+        } else if (strcmp(argv[i], "--export-html") == 0) {
+            export_fmt = "html";
+        } else if (strncmp(argv[i], "--export=", 9) == 0) {
+            const char *val = argv[i] + 9;
+            if (strcmp(val, "txt") == 0 || strcmp(val, "html") == 0) {
+                export_fmt = val;
+            } else {
+                fprintf(stderr, "Invalid export format '%s'. Expected 'txt' or 'html'.\n", val);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--export") == 0 || strcmp(argv[i], "-e") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Option %s requires an argument: txt or html\n", argv[i]);
+                return 1;
+            }
+            const char *val = argv[++i];
+            if (strcmp(val, "txt") == 0 || strcmp(val, "html") == 0) {
+                export_fmt = val;
+            } else {
+                fprintf(stderr, "Invalid export format '%s'. Expected 'txt' or 'html'.\n", val);
+                return 1;
+            }
         } else if (strcmp(argv[i], "--help") == 0 || strcmp(argv[i], "-h") == 0) {
             printf("LHWDI - Linux Hardware Detection & Information (GTK4 Native C)\n"
                    "Usage: %s [OPTIONS]\n\n"
                    "Options:\n"
-                   "  -w, --floating    Compact 520x620 floating window (default)\n"
-                   "  -t, --tiled       Resizable window for tiling WMs (i3 / Hyprland / Sway)\n"
-                   "  -f, --fullscreen  Start in fullscreen mode (F11 toggles)\n"
-                   "  -h, --help        Show this help message\n", argv[0]);
+                   "  -w, --floating           Compact 520x620 floating window (default)\n"
+                   "  -t, --tiled              Resizable window for tiling WMs (i3 / Hyprland / Sway)\n"
+                   "  -f, --fullscreen         Start in fullscreen mode (F11 toggles)\n"
+                   "  -e, --export <txt|html>  Export system report to ~/Downloads (headless CLI) and exit\n"
+                   "      --export-txt         Shortcut for --export txt\n"
+                   "      --export-html        Shortcut for --export html\n"
+                   "  -h, --help               Show this help message\n", argv[0]);
             return 0;
         } else {
             fprintf(stderr, "Unknown option: %s (use --help for usage)\n", argv[i]);
             return 1;
         }
+    }
+
+    if (export_fmt != NULL) {
+        return run_cli_export(export_fmt);
     }
 
     GtkApplication *app = gtk_application_new("br.eng.gandhimartinz.lhwdi", G_APPLICATION_DEFAULT_FLAGS);

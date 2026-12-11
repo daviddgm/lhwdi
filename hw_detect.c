@@ -787,29 +787,116 @@ static void scan_drives(DynamicTelemetry *dyn) {
 
         populate_drive_smart(name, drv);
 
-        FILE *mf = fopen("/proc/mounts", "r");
-        if (mf) {
-            char mline[512], dev_p[128], mp[256], fs[64];
-            while (fgets(mline, sizeof(mline), mf) && drv->part_count < MAX_PARTS) {
-                if (sscanf(mline, "%127s %255s %63s", dev_p, mp, fs) == 3) {
-                    if (strncmp(dev_p, drv->device, strlen(drv->device)) == 0 && strcmp(dev_p, drv->device) != 0) {
-                        struct statvfs st;
-                        if (statvfs(mp, &st) == 0 && st.f_blocks > 0) {
-                            PartitionInfo *pi = &drv->parts[drv->part_count++];
-                            snprintf(pi->name, sizeof(pi->name), "%s", dev_p + 5);
-                            snprintf(pi->fstype, sizeof(pi->fstype), "%s", fs);
-                            snprintf(pi->mountpoint, sizeof(pi->mountpoint), "%s", mp);
-                            double tot = (double)(st.f_blocks * st.f_frsize) / (1024.0 * 1024.0 * 1024.0);
-                            double avl = (double)(st.f_bavail * st.f_frsize) / (1024.0 * 1024.0 * 1024.0);
-                            double usd = tot - avl;
-                            pi->used_pct = tot > 0 ? (usd / tot) : 0.0;
-                            snprintf(pi->size, sizeof(pi->size), "%.1f GiB", tot);
-                            snprintf(pi->used_str, sizeof(pi->used_str), "%.1f / %.1f GiB (%.0f%%)", usd, tot, pi->used_pct * 100.0);
+        /* Varre todas as partições reais em /sys/block/<name>/ (montadas, swap e não montadas) */
+        char sys_blk[256];
+        snprintf(sys_blk, sizeof(sys_blk), "/sys/block/%s", name);
+        DIR *pd = opendir(sys_blk);
+        if (pd) {
+            char part_names[MAX_PARTS][64];
+            int p_found = 0;
+            size_t base_len = strlen(name);
+            struct dirent *pent;
+
+            while ((pent = readdir(pd)) && p_found < MAX_PARTS) {
+                if (strncmp(pent->d_name, name, base_len) != 0) continue;
+                if (strlen(pent->d_name) <= base_len) continue;
+                const char *suf = pent->d_name + base_len;
+                /* Aceita nvme0n1p1 / mmcblk0p1 (p + dígito) ou sda1 (dígito) */
+                if (isdigit((unsigned char)suf[0]) ||
+                    (suf[0] == 'p' && isdigit((unsigned char)suf[1]))) {
+                    snprintf(part_names[p_found++], sizeof(part_names[0]), "%s", pent->d_name);
+                }
+            }
+            closedir(pd);
+
+            /* Ordenação natural (p1, p2, ..., p10) */
+            for (int i = 0; i < p_found - 1; i++) {
+                for (int j = i + 1; j < p_found; j++) {
+                    if (strverscmp(part_names[i], part_names[j]) > 0) {
+                        char tmp[64];
+                        strcpy(tmp, part_names[i]);
+                        strcpy(part_names[i], part_names[j]);
+                        strcpy(part_names[j], tmp);
+                    }
+                }
+            }
+
+            for (int i = 0; i < p_found && drv->part_count < MAX_PARTS; i++) {
+                PartitionInfo *pi = &drv->parts[drv->part_count++];
+                memset(pi, 0, sizeof(*pi));
+                snprintf(pi->name, sizeof(pi->name), "%s", part_names[i]);
+                strcpy(pi->fstype, "raw");
+                strcpy(pi->mountpoint, "(not mounted)");
+
+                /* Tamanho real da partição via /sys/block/<disk>/<part>/size */
+                char psz_path[320];
+                snprintf(psz_path, sizeof(psz_path), "/sys/block/%s/%s/size", name, pi->name);
+                long long p_sectors = read_file_ll(psz_path, 0);
+                double part_gib = (p_sectors * 512.0) / (1024.0 * 1024.0 * 1024.0);
+                snprintf(pi->size, sizeof(pi->size), "%.1f GiB", part_gib);
+
+                char dev_node[96];
+                snprintf(dev_node, sizeof(dev_node), "/dev/%s", pi->name);
+                int mounted = 0;
+
+                /* 1. Procura em /proc/mounts */
+                FILE *mf = fopen("/proc/mounts", "r");
+                if (mf) {
+                    char mline[512], dev_p[128], mp[256], fs[64];
+                    while (fgets(mline, sizeof(mline), mf)) {
+                        if (sscanf(mline, "%127s %255s %63s", dev_p, mp, fs) == 3) {
+                            if (strcmp(dev_p, dev_node) == 0) {
+                                snprintf(pi->mountpoint, sizeof(pi->mountpoint), "%s", mp);
+                                snprintf(pi->fstype, sizeof(pi->fstype), "%s", fs);
+                                mounted = 1;
+                                break;
+                            }
+                        }
+                    }
+                    fclose(mf);
+                }
+
+                /* 2. Se montada, calcula uso com statvfs */
+                if (mounted) {
+                    struct statvfs st;
+                    if (statvfs(pi->mountpoint, &st) == 0 && st.f_blocks > 0) {
+                        double tot = (double)(st.f_blocks * st.f_frsize) / (1024.0 * 1024.0 * 1024.0);
+                        double avl = (double)(st.f_bavail * st.f_frsize) / (1024.0 * 1024.0 * 1024.0);
+                        double usd = tot - avl;
+                        pi->used_pct = tot > 0 ? (usd / tot) : 0.0;
+                        snprintf(pi->used_str, sizeof(pi->used_str), "%.1f / %.1f GiB (%.0f%%)",
+                                 usd, tot, pi->used_pct * 100.0);
+                    }
+                } else {
+                    /* 3. Verifica se está ativa como Swap em /proc/swaps */
+                    FILE *sf = fopen("/proc/swaps", "r");
+                    if (sf) {
+                        char sline[256], sdev[128];
+                        while (fgets(sline, sizeof(sline), sf)) {
+                            if (sscanf(sline, "%127s", sdev) == 1 && strcmp(sdev, dev_node) == 0) {
+                                strcpy(pi->fstype, "swap");
+                                strcpy(pi->mountpoint, "[SWAP]");
+                                break;
+                            }
+                        }
+                        fclose(sf);
+                    }
+
+                    /* 4. Consulta filesystem via blkid se ainda estiver como "raw" */
+                    if (strcmp(pi->fstype, "raw") == 0) {
+                        char bcmd[160], bout[64];
+                        snprintf(bcmd, sizeof(bcmd), "blkid -o value -s TYPE %s 2>/dev/null", dev_node);
+                        FILE *bp = popen(bcmd, "r");
+                        if (bp) {
+                            if (fgets(bout, sizeof(bout), bp)) {
+                                bout[strcspn(bout, "\r\n")] = '\0';
+                                if (bout[0]) snprintf(pi->fstype, sizeof(pi->fstype), "%s", bout);
+                            }
+                            pclose(bp);
                         }
                     }
                 }
             }
-            fclose(mf);
         }
     }
     closedir(d);
@@ -915,8 +1002,8 @@ static const char *lookup_jep106_vendor(uint8_t bank_byte, uint8_t id_byte) {
         if (id == 0x89) return "Intel";
     } else if (bank == 1) {
         if (id == 0x18) return "Kingston";
-        if (id == 0x9E) return "Corsair";
-        if (id == 0x9B) return "Crucial Technology";
+        if (id == 0x1E) return "Corsair";
+        if (id == 0x1B) return "Crucial Technology";
         if (id == 0xBA) return "PNY Technologies";
         if (id == 0x4F) return "Transcend Information";
         if (id == 0xC1) return "ASint Technology";
@@ -928,17 +1015,17 @@ static const char *lookup_jep106_vendor(uint8_t bank_byte, uint8_t id_byte) {
         if (id == 0xCB) return "ADATA Technology";
         if (id == 0xEF) return "Team Group";
     } else if (bank == 4) {
-        if (id == 0x9B) return "Crucial Technology";
+        if (id == 0x1B) return "Crucial Technology";
         if (id == 0x02) return "Patriot Memory";
         if (id == 0x51) return "OCZ";
         if (id == 0x43) return "Ramaxel Technology";
     } else if (bank == 5) {
-        if (id == 0x9B) return "Crucial Technology";
+        if (id == 0x1B) return "Crucial Technology";
         if (id == 0x9E) return "Corsair";
         if (id == 0x57) return "Adata / XPG";
         if (id == 0xF1) return "SMART Modular";
     } else if (bank == 6) {
-        if (id == 0x9E) return "Corsair";
+        if (id == 0x1E) return "Corsair";
         if (id == 0xF7) return "Netlist";
     }
     return NULL;

@@ -106,7 +106,13 @@ window,
 .accent-bold { color: #9d65d1; font-weight: bold; }
 .bold-text   { font-weight: bold; }
 .muted-text  { color: #9e9eab; }
-.muted-small { color: #9e9eab; font-size: 10px; }
+.muted-small {
+    color: #9e9eab;
+    font-size: 11px;
+    line-height: 1.35;
+    padding-top: 2px;
+    padding-bottom: 2px;
+}
 .mono-small  { font-family: monospace; font-size: 11px; }
 .flags-text  { font-family: monospace; font-size: 11px; }
 

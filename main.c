@@ -459,17 +459,38 @@ static void on_scroll_right(GtkButton *btn, gpointer ud) {
     gtk_adjustment_set_value(adj, gtk_adjustment_get_value(adj) + 140.0);
 }
 
+static void sync_dropdown_popover_theme(GtkWidget *dd, gboolean dark) {
+    if (!dd) return;
+    for (GtkWidget *c = gtk_widget_get_first_child(dd); c != NULL; c = gtk_widget_get_next_sibling(c)) {
+        if (GTK_IS_POPOVER(c)) {
+            if (dark) {
+                gtk_widget_remove_css_class(c, "lhwdi-light");
+                gtk_widget_add_css_class(c, "lhwdi-dark");
+            } else {
+                gtk_widget_remove_css_class(c, "lhwdi-dark");
+                gtk_widget_add_css_class(c, "lhwdi-light");
+            }
+        }
+    }
+}
+
 static void on_toggle_theme(GtkButton *btn, gpointer ud) {
     (void)btn;
     AppState *st = (AppState *)ud;
     st->dark_mode = !st->dark_mode;
     if (st->dark_mode) {
         gtk_widget_remove_css_class(st->window, "light");
+        gtk_widget_add_css_class(st->window, "dark");
         gtk_button_set_label(GTK_BUTTON(st->btn_theme), "Light Mode");
     } else {
+        gtk_widget_remove_css_class(st->window, "dark");
         gtk_widget_add_css_class(st->window, "light");
         gtk_button_set_label(GTK_BUTTON(st->btn_theme), "Dark Mode");
     }
+    sync_dropdown_popover_theme(st->spd_dropdown, st->dark_mode);
+    sync_dropdown_popover_theme(st->gpu_dropdown, st->dark_mode);
+    sync_dropdown_popover_theme(st->drv_dropdown, st->dark_mode);
+    sync_dropdown_popover_theme(st->bench_ref_dd, st->dark_mode);
 }
 
 static void on_unlock_spd(GtkButton *btn, gpointer ud) {
@@ -1183,6 +1204,8 @@ static void activate(GtkApplication *app, gpointer ud) {
     gtk_box_append(GTK_BOX(t_about), make_fieldset("LHWDI — Linux Hardware Detection & Information", &fs_ab1));
 
     GtkWidget *ab_top = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_widget_set_margin_top(ab_top, 8);
+    gtk_widget_set_margin_bottom(ab_top, 4);
     GtkWidget *badge = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_widget_add_css_class(badge, "lhwdi-badge");
     gtk_widget_set_size_request(badge, 46, 46);
@@ -1267,6 +1290,10 @@ static void activate(GtkApplication *app, gpointer ud) {
     update_dynamic_ui(st);
     g_timeout_add_seconds(1, on_timer_1s, st);
 
+    sync_dropdown_popover_theme(st->spd_dropdown, TRUE);
+    sync_dropdown_popover_theme(st->gpu_dropdown, TRUE);
+    sync_dropdown_popover_theme(st->drv_dropdown, TRUE);
+    sync_dropdown_popover_theme(st->bench_ref_dd, TRUE);
     gtk_window_present(GTK_WINDOW(st->window));
 }
 

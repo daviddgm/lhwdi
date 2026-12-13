@@ -203,6 +203,113 @@ levelbar block.filled { background-color: #9d65d1; }
     font-weight: bold;
     min-height: 0;
 }
+/* Compacta todos os GtkDropDown (SPD, Graphics, Drives, Bench) */
+dropdown {
+    margin: 0;
+    padding: 0;
+}
+
+dropdown > button {
+    min-height: 22px;
+    margin: 0;
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 3px;
+}
+
+/* Botão fechado do GtkDropDown (substitui o bloco anterior com .main-window) */
+dropdown {
+    margin: 0;
+    padding: 0;
+}
+
+dropdown > button {
+    min-height: 22px;
+    margin: 0;
+    padding: 1px 8px;
+    font-size: 11px;
+    border-radius: 3px;
+}
+
+window:not(.light) dropdown > button {
+    background-image: none;
+    background-color: #1b1b20;
+    color: #e6e6ec;
+    border: 1px solid #40404a;
+    box-shadow: none;
+}
+
+window:not(.light) dropdown > button:hover {
+    border-color: #9d65d1;
+}
+
+window.light dropdown > button {
+    background-image: none;
+    background-color: #ffffff;
+    color: #1e1e24;
+    border: 1px solid #c2c2cc;
+    box-shadow: none;
+}
+
+window.light dropdown > button:hover {
+    border-color: #9d65d1;
+}
+
+/* Lista aberta (Popover) — tema escuro */
+popover.lhwdi-dark > contents {
+    background-image: none;
+    background-color: #25252b;
+    color: #e6e6ec;
+    border: 1px solid #40404a;
+    border-radius: 4px;
+    padding: 3px;
+}
+
+popover.lhwdi-dark listview {
+    background-color: transparent;
+}
+
+popover.lhwdi-dark listview > row {
+    min-height: 22px;
+    padding: 1px 8px;
+    font-size: 11px;
+    color: #e6e6ec;
+    border-radius: 3px;
+}
+
+popover.lhwdi-dark listview > row:hover,
+popover.lhwdi-dark listview > row:selected {
+    background-color: #6d389e;
+    color: #ffffff;
+}
+
+/* Lista aberta (Popover) — tema claro */
+popover.lhwdi-light > contents {
+    background-image: none;
+    background-color: #ffffff;
+    color: #1e1e24;
+    border: 1px solid #c2c2cc;
+    border-radius: 4px;
+    padding: 3px;
+}
+
+popover.lhwdi-light listview {
+    background-color: transparent;
+}
+
+popover.lhwdi-light listview > row {
+    min-height: 22px;
+    padding: 1px 8px;
+    font-size: 11px;
+    color: #1e1e24;
+    border-radius: 3px;
+}
+
+popover.lhwdi-light listview > row:hover,
+popover.lhwdi-light listview > row:selected {
+    background-color: #6d389e;
+    color: #ffffff;
+}
 
 /* ================= LIGHT MODE ================= */
 window.light,
